@@ -25,8 +25,6 @@ nav button{flex:1;border:0;background:none;padding:8px 0 10px;font-size:11px;col
 nav button i{display:block;font-style:normal;font-size:21px;margin-bottom:2px}nav button.on{color:var(--az2);font-weight:600}
 nav button.mas i{background:var(--az2);color:#fff;border-radius:50%;width:38px;height:38px;line-height:38px;margin:-4px auto 0}
 section{background:var(--carta);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
-.palabra{background:linear-gradient(135deg,#1F3864,#2F5597);color:#fff}.palabra h2{margin:2px 0 6px;font-size:26px;font-family:Georgia,serif}
-.palabra p{margin:4px 0}.palabra .ej{opacity:.85;font-style:italic}.pd{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.8}
 h3{margin:0 0 8px;font-size:17px}h4{margin:14px 0 6px;font-size:14px;color:var(--gris);text-transform:uppercase}
 .fila-tit{display:flex;align-items:center;gap:8px}.fila-tit h3{flex:1;margin:0}
 .kpis{display:flex;gap:8px;margin:10px 0}.kpis div{flex:1;background:var(--fondo);border-radius:10px;padding:8px}
@@ -61,6 +59,38 @@ input[name=importe]{font-size:26px;font-weight:600}.ancho{margin-bottom:8px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 6px}dt{color:var(--gris)}dd{margin:0}
 #aviso{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translate(-50%,-20px);background:#111;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;transition:.25s;z-index:30;pointer-events:none;max-width:90%}
 #aviso.ver{opacity:.95;transform:translate(-50%,0)}
+/* Juego «Palabra del día» */
+.j-entrada{width:100%;margin:0 0 12px;display:flex;align-items:center;justify-content:center;gap:10px;font:600 16px -apple-system,sans-serif;color:var(--az2);background:var(--carta);border:1px solid var(--linea);border-radius:14px;padding:12px}
+.j-entrada small{color:var(--gris);font-weight:400}
+.j-mini{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;background:#3B8F3B;color:#fff;font-size:15px}
+.j-cab{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.j-volver{background:none;border:0;color:var(--az2);font-size:16px;text-align:left;padding:4px 0}
+.j-tit{font-size:17px}
+.j-info{display:flex;justify-content:space-between;font-size:14px;color:var(--gris);margin:12px 2px 8px}
+.j-rejilla{display:grid;gap:6px;max-width:330px;margin:0 auto}
+.j-fila{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.j-casa{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;border:2px solid var(--linea);border-radius:8px;background:var(--carta)}
+.j-casa.j-llena{border-color:#8a8894;animation:j-pop .1s}
+.j-casa.j-v,.j-tecla.j-v{background:#3B8F3B;border-color:#3B8F3B;color:#fff}
+.j-casa.j-n,.j-tecla.j-n{background:#E08A1E;border-color:#E08A1E;color:#fff}
+.j-casa.j-g,.j-tecla.j-g{background:#1f1f21;border-color:#1f1f21;color:#fff}
+.j-tv{color:#3B8F3B}.j-tn{color:#E08A1E}.j-tg{color:#1f1f21}
+@media (prefers-color-scheme:dark){.j-tg{color:#9CA3AF}.j-tecla{background:#3a3d45;color:#E5E7EB}}
+.j-mueve{animation:j-mueve .35s}
+@keyframes j-pop{50%{transform:scale(1.08)}}
+@keyframes j-mueve{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.j-ayuda{text-align:center;margin:12px 8px 0;line-height:1.4;font-size:14px;color:var(--gris)}
+.j-teclado{margin-top:16px;display:flex;flex-direction:column;gap:6px}
+.j-tfila{display:flex;justify-content:center;gap:4px}
+.j-tecla{flex:1;max-width:42px;padding:14px 0;border-radius:6px;border:none;background:#E3E1EA;font-weight:600;font-size:15px;color:#111}
+.j-tecla.j-ancha{max-width:68px;flex:1.6;font-size:12px}
+.j-fin{text-align:center;margin-top:14px}
+.j-res{font-size:16px}
+.j-sol{font-size:30px;font-weight:800;letter-spacing:4px;color:var(--az2);margin:4px 0}
+.j-dic{color:var(--az2);font-size:14px}
+.j-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:14px;font-size:12px;color:var(--gris)}
+.j-stats b{display:block;font-size:20px;color:inherit}
+.j-otra{margin-top:14px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--az2);color:#fff;font-size:16px;font-weight:600}
 </style>
 </head>
 <body>
@@ -77,6 +107,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 6px}dt{co
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3/lib/msal-browser.min.js"></script>
 <script src="palabras.js"></script>
 <script src="xlsxlite.js"></script>
+<script src="juego.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

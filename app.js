@@ -220,6 +220,8 @@ function pintar() {
   $('#estado').innerHTML = (S.modelo ? `Excel leído ${new Date(S.modelo.leido).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : 'Sin datos del Excel')
     + (pend ? ` · <b>${pend} pendiente${pend > 1 ? 's' : ''} de pasar al Excel</b>` : '') + (S.cola.length ? ` · ${S.cola.length} sin subir` : '');
   const v = { inicio: vInicio, apuntar: vApuntar, movs: vMovs, cats: vCats, cuentas: vCuentas, ajustes: vAjustes }[S.vista] || vInicio;
+  document.body.classList.toggle('en-juego', S.vista === 'juego');
+  if (S.vista === 'juego') { pintaJuego(); return; }
   $('#main').innerHTML = ''; v(V, $('#main'));
 }
 
@@ -235,14 +237,13 @@ function totalesMes(V, mes) {
 }
 
 function vInicio(V, el) {
-  const [p, def, ej] = palabraDelDia();
   const mes = S.mesInicio || (V.movs.some((x) => x.fecha.startsWith(hoy().slice(0, 7))) ? hoy().slice(0, 7) : (V.movs[0]?.fecha || hoy()).slice(0, 7));
   const { ing, gas, porCat } = totalesMes(V, mes);
   const filas = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...filas.map((f) => f[1]));
   let nombreMes = new Date(mes + '-15').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }); nombreMes = nombreMes[0].toUpperCase() + nombreMes.slice(1);
   el.innerHTML = `
-  <section class="palabra"><div class="pd">Palabra del día</div><h2>${esc(p)}</h2><p>${esc(def)}</p><p class="ej">«${esc(ej)}»</p></section>
+  <button class="j-entrada" id="bJuego"><span class="j-mini">Ñ</span>Palabra del día${juegoHechoHoy() ? ' <small>· hecha ✓</small>' : ''}</button>
   <section class="tarjeta">
     <div class="fila-tit"><button class="mini" id="mPrev">‹</button><h3>${nombreMes}</h3><button class="mini" id="mNext">›</button>
       <select id="mon" class="corto">${['EUR', 'RON', 'USD'].map((c) => `<option ${c === S.moneda ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
@@ -254,6 +255,7 @@ function vInicio(V, el) {
   <div class="botones3"><button class="grande rojo-bg" data-t="gasto">− Gasto</button><button class="grande verde-bg" data-t="ingreso">+ Ingreso</button><button class="grande azul-bg" data-t="traspaso">⇄ Traspaso</button></div>`;
   $('#mon', el).onchange = (e) => { S.moneda = e.target.value; store('moneda', S.moneda); pintar(); };
   const mover = (k) => { const d = new Date(mes + '-15'); d.setMonth(d.getMonth() + k); S.mesInicio = d.toISOString().slice(0, 7); pintar(); };
+  $('#bJuego', el).onclick = () => ir('juego');
   $('#mPrev', el).onclick = () => mover(-1); $('#mNext', el).onclick = () => mover(1);
   $$('.barra', el).forEach((b) => b.onclick = () => detalleCategoria(b.dataset.cat, mes));
   $$('[data-t]', el).forEach((b) => b.onclick = () => { S.tipoApunte = b.dataset.t; S.editando = null; ir('apuntar'); });
