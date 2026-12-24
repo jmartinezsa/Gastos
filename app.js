@@ -38,9 +38,11 @@ async function iniciarMSAL() {
     auth: { clientId: CONFIG.clientId, authority: 'https://login.microsoftonline.com/consumers', redirectUri: location.origin + location.pathname },
     cache: { cacheLocation: 'localStorage' },
   });
-  await msal.initialize?.();
+  await msal.initialize();
   const r = await msal.handleRedirectPromise().catch((e) => { aviso('Error al iniciar sesión: ' + e.message); return null; });
-  cuentaMS = r?.account || msal.getAllAccounts()[0] || null;
+  if (r && r.account) msal.setActiveAccount(r.account);
+  cuentaMS = msal.getActiveAccount() || msal.getAllAccounts()[0] || null;
+  if (cuentaMS) msal.setActiveAccount(cuentaMS);
 }
 async function token() {
   if (!cuentaMS) { await msal.loginRedirect({ scopes: CONFIG.scopes }); throw new Error('Redirigiendo a Microsoft'); }
