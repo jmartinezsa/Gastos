@@ -1,6 +1,6 @@
 /* Gastos Jesús – app para iPhone. Lee el Excel de OneDrive y deja apuntes/cambios en Gastos/App para la macro. */
 const CONFIG = {
-  clientId: 'PEGAR-AQUI-EL-ID-DE-APLICACION-DE-AZURE',   // el mismo de la app de Simona
+  clientId: '88d0d2c3-f07c-44a5-976d-3c75d05e15ad',   // el mismo de la app de Simona
   carpeta: 'Personal/Gastos',                             // dentro de Documentos de OneDrive
   prefijoLibro: 'Control de Gastos',
   scopes: ['Files.ReadWrite', 'User.Read'],
