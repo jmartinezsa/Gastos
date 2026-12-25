@@ -5,6 +5,7 @@ const CONFIG = {
   prefijoLibro: 'Control de Gastos',
   scopes: ['Files.ReadWrite', 'User.Read'],
 };
+const INICIO_CONTROL = '2027-01-01';
 const DEMO = new URLSearchParams(location.search).has('demo');
 const ID_OK = () => /^[0-9a-f-]{36}$/i.test(CONFIG.clientId);
 const $ = (s, el = document) => el.querySelector(s);
@@ -174,7 +175,8 @@ function vista() {
   const subPorCod = Object.fromEntries(subsV.map((s) => [s.cod, s]));
   const tipoSub = (cod) => subPorCod[cod]?.tipo || '';
   const tasa = (cur, mes) => { if (cur === 'EUR') return 1; const t = m.tc.filter((x) => x.mes <= mes).at(-1) || m.tc[0] || { RON: m.hoyTC.RON, USD: m.hoyTC.USD }; return t[cur] || 1; };
-  const movs = m.movs.map((x) => {
+  // El control empieza el 1/1/2027: lo de 2026 se queda en el Excel solo como referencia (no se ve ni cuenta aquí).
+  const movs = m.movs.filter((x) => x.fecha >= INICIO_CONTROL).map((x) => {
     const sub = reclas[x.fila] || x.sub;
     return { ...x, sub, cat: subPorCod[sub]?.cat || x.cat, tipo: reclas[x.fila] ? tipoSub(sub) : x.tipo, reclasificado: !!reclas[x.fila] };
   });

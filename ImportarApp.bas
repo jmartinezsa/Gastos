@@ -124,7 +124,9 @@ Private Function AplicarCambio(o As Object) As String
             Else
                 Dim col As Long, n As Long
                 If ws Is wc Then col = 13 Else col = 12           ' Movimientos: M = cód. cat, L = cód. sub
-                n = Application.WorksheetFunction.CountIf(ThisWorkbook.Worksheets("Movimientos").Columns(col), cod)
+                With ThisWorkbook.Worksheets("Movimientos")   ' solo cuentan los movimientos desde el 1/1/2027 (2026 es referencia)
+                    n = Application.WorksheetFunction.CountIfs(.Columns(col), cod, .Columns(1), ">=" & CLng(DateSerial(2027, 1, 1)))
+                End With
                 If n > 0 Then
                     AplicarCambio = "  · " & ws.Cells(r, 3).Value & " no se ha eliminado: tiene " & n & " movimientos" & vbCrLf
                 Else
