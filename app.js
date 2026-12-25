@@ -159,7 +159,7 @@ function vista() {
   const m = S.modelo || { cuentas: [], cats: [], subs: [], movs: [], tc: [], hoyTC: { USD: 1.07, RON: 5.35 } };
   const cats = m.cats.map((c) => ({ ...c })), subs = m.subs.map((s) => ({ ...s }));
   const reclas = {};
-  const borrados = new Set();
+  const borrados = new Set(), quitados = new Set(), editados = {};
   for (const c of S.cambios) {
     if (c.accion === 'cat_nueva') cats.push({ cod: c.cod, tipo: c.tipo, nombre: c.nombre, activa: true, nmov: 0, pendiente: true });
     if (c.accion === 'sub_nueva') subs.push({ cod: c.cod, cat: c.cat, nombre: c.nombre, tipo: (cats.find((x) => x.cod === c.cat) || {}).tipo, activa: true, nmov: 0, pendiente: true });
@@ -169,6 +169,8 @@ function vista() {
     if (c.accion === 'baja_sub') { const x = subs.find((k) => k.cod === c.cod); if (x) { x.baja = c.fecha; x.activa = c.fecha > hoy(); } }
     if (c.accion === 'eliminar_cat' || c.accion === 'eliminar_sub') borrados.add(c.cod);
     if (c.accion === 'reclasificar') for (const it of c.movs) reclas[it.fila] = c.sub;
+    if (c.accion === 'eliminar_mov') for (const it of c.movs) quitados.add(it.fila);
+    if (c.accion === 'editar_mov') editados[c.fila] = c.nuevo;
   }
   const catsV = cats.filter((c) => !borrados.has(c.cod)), subsV = subs.filter((s) => !borrados.has(s.cod) && !borrados.has(s.cat));
   for (const s of subsV) { const c = catsV.find((k) => k.cod === s.cat); if (c && !s.tipo) s.tipo = c.tipo; if (c && !c.activa) s.activa = false; }
@@ -176,9 +178,15 @@ function vista() {
   const tipoSub = (cod) => subPorCod[cod]?.tipo || '';
   const tasa = (cur, mes) => { if (cur === 'EUR') return 1; const t = m.tc.filter((x) => x.mes <= mes).at(-1) || m.tc[0] || { RON: m.hoyTC.RON, USD: m.hoyTC.USD }; return t[cur] || 1; };
   // El control empieza el 1/1/2027: lo de 2026 se queda en el Excel solo como referencia (no se ve ni cuenta aquí).
-  const movs = m.movs.filter((x) => x.fecha >= INICIO_CONTROL).map((x) => {
-    const sub = reclas[x.fila] || x.sub;
-    return { ...x, sub, cat: subPorCod[sub]?.cat || x.cat, tipo: reclas[x.fila] ? tipoSub(sub) : x.tipo, reclasificado: !!reclas[x.fila] };
+  const movs = m.movs.filter((x) => x.fecha >= INICIO_CONTROL && !quitados.has(x.fila)).map((x) => {
+    const e = editados[x.fila];
+    const sub = (e && e.sub) || reclas[x.fila] || x.sub;
+    const y = { ...x, sub, cat: subPorCod[sub]?.cat || x.cat, tipo: sub !== x.sub ? tipoSub(sub) : x.tipo, reclasificado: !!reclas[x.fila], corregido: !!e };
+    if (e) {
+      Object.assign(y, { fecha: e.fecha, cuenta: e.cuenta, importe: e.importe, desc: e.desc, notas: e.nota });
+      if (e.importe !== x.importe && x.importe) { const f = e.importe / x.importe; y.EUR = x.EUR * f; y.RON = x.RON * f; y.USD = x.USD * f; }
+    }
+    return y;
   });
   const monedaDe = (id) => (m.cuentas.find((c) => c.id === id) || {}).moneda || 'EUR';
   const conv = (imp, cur, fecha) => { const mes = fecha.slice(0, 7), e = imp / tasa(cur, mes); return { EUR: e, RON: e * tasa('RON', mes), USD: e * tasa('USD', mes) }; };
@@ -356,28 +364,31 @@ function guardarCambio(c) {
 
 function filaMov(V, x, sel) {
   const cur = x.moneda;
-  return `<div class="mov ${x.pendiente ? 'pend' : ''} ${sel ? 'sel' : ''}" data-k="${x.fila || 'a' + x.idApunte}">
+  return `<div class="mov ${x.pendiente || x.corregido ? 'pend' : ''} ${sel ? 'sel' : ''}" data-k="${x.fila || 'a' + x.idApunte}">
     <div class="m1"><span>${esc(x.desc || nombreSub(V, x.sub))}</span><b class="${x.importe < 0 ? 'rojo' : 'verde'}">${fmt(x.importe, cur)}</b></div>
-    <div class="m2"><span>${x.fecha.split('-').reverse().join('/')} · ${esc(x.cuenta)}</span><span>${esc(nombreSub(V, x.sub))}${x.pendiente ? ' · pendiente' : ''}${x.reclasificado ? ' · reclasificado' : ''}</span></div></div>`;
+    <div class="m2"><span>${x.fecha.split('-').reverse().join('/')} · ${esc(x.cuenta)}</span><span>${esc(nombreSub(V, x.sub))}${x.pendiente ? ' · pendiente' : ''}${x.reclasificado ? ' · reclasificado' : ''}${x.corregido ? ' · corregido' : ''}</span></div></div>`;
 }
 function vMovs(V, el) {
   const F = S.filtro || (S.filtro = { texto: '', mes: '', cuenta: '', cat: '' });
-  const meses = [...new Set(V.movs.map((x) => x.fecha.slice(0, 7)))].sort().reverse();
-  let lista = V.movs.filter((x) => (!F.mes || x.fecha.startsWith(F.mes)) && (!F.cuenta || x.cuenta === F.cuenta) && (!F.cat || x.cat === F.cat)
+  if (F.mes && F.mes.length === 7) { F.anio = F.mes.slice(0, 4); F.m = F.mes.slice(5, 7); F.mes = ''; }   // filtros antiguos
+  const años = [...new Set(V.movs.map((x) => x.fecha.slice(0, 4)).concat([hoy().slice(0, 4)]))].sort().reverse();
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  let lista = V.movs.filter((x) => (!F.anio || x.fecha.startsWith(F.anio)) && (!F.m || x.fecha.slice(5, 7) === F.m) && (!F.cuenta || x.cuenta === F.cuenta) && (!F.cat || x.cat === F.cat)
     && (!F.texto || sinAcentos((x.desc + ' ' + x.notas + ' ' + nombreSub(V, x.sub)).toLowerCase()).includes(sinAcentos(F.texto.toLowerCase()))));
-  const total = lista.length; lista = lista.slice(0, 300);
+  const todos = lista, total = lista.length; lista = lista.slice(0, 300);
   const sel = S.seleccion;
   el.innerHTML = `
   <div class="filtros"><input id="ft" type="search" placeholder="Buscar…" value="${esc(F.texto)}">
-    <select id="fm"><option value="">Todos los meses</option>${meses.map((m) => `<option ${m === F.mes ? 'selected' : ''}>${m}</option>`).join('')}</select>
+    <select id="fa"><option value="">Todos los años</option>${años.map((y) => `<option ${y === F.anio ? 'selected' : ''}>${y}</option>`).join('')}</select>
+    <select id="fm"><option value="">Todos los meses</option>${MESES.map((n, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}" ${v === F.m ? 'selected' : ''}>${n}</option>`; }).join('')}</select>
     <select id="fc"><option value="">Todas las cuentas</option>${V.cuentas.map((c) => `<option value="${esc(c.id)}" ${c.id === F.cuenta ? 'selected' : ''}>${esc(c.id)}</option>`).join('')}</select>
     <select id="fk"><option value="">Todas las categorías</option>${V.cats.map((c) => `<option value="${c.cod}" ${c.cod === F.cat ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></div>
-  <div class="barra-sel"><span>${total} movimientos${total > 300 ? ' (se ven 300)' : ''}</span>
+  <div class="barra-sel"><span>${total} movimientos${total > 300 ? ' (se ven 300)' : ''}${sumas(V, todos)}</span>
     <button class="mini" id="modoSel">${S.modoSel ? 'Cancelar' : 'Seleccionar'}</button>
     ${S.modoSel ? `<button class="mini azul-bg" id="reclas" ${sel.size ? '' : 'disabled'}>Cambiar categoría (${sel.size})</button>` : ''}</div>
   <div id="lista">${lista.map((x) => filaMov(V, x, sel.has(String(x.fila || 'a' + x.idApunte)))).join('') || '<p class="gris">Nada que mostrar.</p>'}</div>`;
-  const upd = () => { F.texto = $('#ft', el).value; F.mes = $('#fm', el).value; F.cuenta = $('#fc', el).value; F.cat = $('#fk', el).value; pintar(); };
-  $('#ft', el).onchange = upd; $('#fm', el).onchange = upd; $('#fc', el).onchange = upd; $('#fk', el).onchange = upd;
+  const upd = () => { F.texto = $('#ft', el).value; F.anio = $('#fa', el).value; F.m = $('#fm', el).value; F.cuenta = $('#fc', el).value; F.cat = $('#fk', el).value; pintar(); };
+  $('#ft', el).onchange = upd; $('#fa', el).onchange = upd; $('#fm', el).onchange = upd; $('#fc', el).onchange = upd; $('#fk', el).onchange = upd;
   $('#modoSel', el).onclick = () => { S.modoSel = !S.modoSel; sel.clear(); pintar(); };
   if ($('#reclas', el)) $('#reclas', el).onclick = () => elegirSub(V, (cod) => reclasificar(V, [...sel], cod), 'Nueva categoría para ' + sel.size + ' movimientos');
   $$('.mov', el).forEach((d) => d.onclick = () => {
@@ -392,10 +403,61 @@ function fichaMov(V, x) {
     <dl><dt>Fecha</dt><dd>${x.fecha.split('-').reverse().join('/')}</dd><dt>Cuenta</dt><dd>${esc(x.cuenta)}</dd>
     <dt>Importe</dt><dd>${fmt(x.importe, x.moneda)} · ${fmt(x.EUR, 'EUR')}</dd><dt>Categoría</dt><dd>${esc(nombreSub(V, x.sub))}</dd>
     ${x.notas ? `<dt>Notas</dt><dd>${esc(x.notas)}</dd>` : ''}<dt>Estado</dt><dd>${x.pendiente ? 'Pendiente de pasar al Excel' : 'En el Excel (fila ' + x.fila + ')'}</dd></dl>
-    ${x.pendiente ? '<button class="grande azul-bg" id="ed">Modificar</button>' : '<button class="grande azul-bg" id="rc">Cambiar categoría</button>'}
+    ${x.pendiente ? '<button class="grande azul-bg" id="ed">Modificar</button><button class="grande rojo-bg" id="del">Eliminar</button>'
+      : '<button class="grande azul-bg" id="cor">Corregir</button><button class="grande borde" id="rc">Cambiar solo la categoría</button><button class="grande rojo-bg" id="del">Eliminar</button>'}
     <button class="grande borde" data-cerrar>Cerrar</button>`);
-  if (x.pendiente) $('#ed', h.el).onclick = () => { h.cerrar(); S.editando = x.idApunte; ir('apuntar'); };
-  else $('#rc', h.el).onclick = () => { h.cerrar(); elegirSub(V, (cod) => reclasificar(V, [String(x.fila)], cod)); };
+  if (x.pendiente) {
+    $('#ed', h.el).onclick = () => { h.cerrar(); S.editando = x.idApunte; ir('apuntar'); };
+    $('#del', h.el).onclick = () => { if (confirm('¿Eliminar este apunte' + (x.importe_destino != null || V.movs.filter((m) => m.idApunte === x.idApunte).length > 1 ? ' (las dos partes del traspaso)' : '') + '?')) { h.cerrar(); borrarApunte(x.idApunte); aviso('Eliminado ✓'); pintar(); } };
+    return;
+  }
+  $('#rc', h.el).onclick = () => { h.cerrar(); elegirSub(V, (cod) => reclasificar(V, [String(x.fila)], cod)); };
+  $('#cor', h.el).onclick = () => { h.cerrar(); corregirMov(V, x); };
+  $('#del', h.el).onclick = () => {
+    const otra = otraParte(V, x);
+    if (!confirm('¿Eliminar este movimiento del Excel?\n' + x.fecha.split('-').reverse().join('/') + ' · ' + x.cuenta + ' · ' + fmt(x.importe, x.moneda))) return;
+    const lista = [x];
+    if (otra && confirm('Es un traspaso. ¿Elimino también la otra parte?\n' + otra.cuenta + ' · ' + fmt(otra.importe, otra.moneda))) lista.push(otra);
+    h.cerrar();
+    guardarCambio({ accion: 'eliminar_mov', movs: lista.map((m) => ({ fila: m.fila, fecha: m.fecha, cuenta: m.cuenta, importe: m.importe, desc: m.desc })) });
+    aviso(lista.length > 1 ? 'Eliminados ✓ (se quitan del Excel al importar)' : 'Eliminado ✓ (se quita del Excel al importar)'); pintar();
+  };
+}
+// la otra parte de un traspaso: fila vecina, misma fecha, tipo Transferencia, signo contrario
+function otraParte(V, x) {
+  if (x.tipo !== 'Transferencia' || !x.fila) return null;
+  return V.movs.find((m) => (m.fila === x.fila + 1 || m.fila === x.fila - 1) && m.tipo === 'Transferencia' && m.fecha === x.fecha
+    && Math.sign(m.importe) === -Math.sign(x.importe) && m.cuenta !== x.cuenta) || null;
+}
+function sumas(V, lista) {
+  let ing = 0, gas = 0;
+  for (const x of lista) { if (x.tipo === 'Ingreso') ing += x[S.moneda] || 0; if (x.tipo === 'Gasto') gas -= x[S.moneda] || 0; }
+  return lista.length ? ` · ingresos ${fmt(ing, S.moneda)} · gastos ${fmt(gas, S.moneda)}` : '';
+}
+function corregirMov(V, x) {
+  const orig = V.movs.find((m) => m.fila === x.fila) || x;
+  let sub = x.sub;
+  const h = hoja(`<h3>Corregir movimiento</h3><form id="fc" class="form">
+    <label>Fecha<input type="date" name="fecha" value="${x.fecha}" required></label>
+    <label>Cuenta<select name="cuenta">${opcionesCuentas(V, x.cuenta)}</select></label>
+    <label>Importe <span class="gris">(en negativo si sale de la cuenta)</span><input name="importe" inputmode="decimal" value="${String(x.importe).replace('.', ',')}" required autocomplete="off"></label>
+    <label>Categoría<button type="button" class="ancho borde" id="bsub">${esc(nombreSub(V, sub))}</button></label>
+    <label>Descripción<input name="desc" value="${esc(x.desc || '')}"></label>
+    <label>Nota<input name="nota" value="${esc(x.notas || '')}"></label>
+    <button class="grande azul-bg" type="submit">Guardar corrección</button><button type="button" class="grande borde" data-cerrar>Cancelar</button></form>`);
+  const f = $('#fc', h.el);
+  $('#bsub', h.el).onclick = () => elegirSub(V, (cod) => { sub = cod; $('#bsub', h.el).textContent = nombreSub(V, cod); }, 'Categoría');
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const imp = parseFloat(String(f.importe.value).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    if (isNaN(imp) || imp === 0) return aviso('Pon un importe distinto de 0');
+    const base = S.modelo.movs.find((m) => m.fila === x.fila) || orig;
+    const previa = S.cambios.find((c) => c.accion === 'editar_mov' && c.fila === x.fila);   // una sola corrección por fila (mismo fichero)
+    S.cambios = S.cambios.filter((c) => c !== previa);
+    guardarCambio({ id: previa?.id, accion: 'editar_mov', fila: x.fila, fecha: base.fecha, cuenta: base.cuenta, importe: base.importe, desc: base.desc,
+      nuevo: { fecha: f.fecha.value, cuenta: f.cuenta.value, importe: imp, sub, desc: f.desc.value.trim(), nota: f.nota.value.trim() } });
+    h.cerrar(); aviso('Corregido ✓ (se pasa al Excel al importar)'); pintar();
+  };
 }
 function elegirSub(V, alElegir, titulo) {
   const grupos = V.cats.filter((c) => c.activa).map((c) => `<optgroup label="${esc(c.nombre)}">${V.subs.filter((s) => s.cat === c.cod && s.activa).map((s) => `<option value="${s.cod}">${esc(s.nombre)}</option>`).join('')}</optgroup>`).join('');

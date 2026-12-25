@@ -18,6 +18,7 @@ Public Sub ImportarApp()
     Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
     On Error GoTo Fallo
+    VerMovs.EmpezarAccion "Importar desde la app"
 
     ' 1) cambios de categorías (primero, por si los apuntes usan una subcategoría nueva)
     Dim f As Variant, o As Object, acc As String
@@ -47,6 +48,8 @@ Public Sub ImportarApp()
         End If
     Next
 
+    VerMovs.DescribirAccion "Importado desde la app: " & nApu & " apuntes, " & nCamb & " cambios"
+    VerMovs.TerminarAccion
     Application.Calculation = xlCalculationAutomatic
     Application.ScreenUpdating = True
     MsgBox "Importado desde la app:" & vbCrLf & _
@@ -55,6 +58,7 @@ Public Sub ImportarApp()
            IIf(avisos <> "", vbCrLf & vbCrLf & "Avisos:" & vbCrLf & avisos, ""), vbInformation, "ImportarApp"
     Exit Sub
 Fallo:
+    VerMovs.TerminarAccion
     Application.Calculation = xlCalculationAutomatic
     Application.ScreenUpdating = True
     MsgBox "Error al importar: " & Err.Description & vbCrLf & "(lo ya importado se ha movido a App\importados)", vbExclamation, "ImportarApp"
@@ -95,6 +99,7 @@ Private Sub FilaMov(fecha As Date, cuenta As String, importe As Double, et As St
     ws.Cells(r, 6).Value = "App"
     ws.Cells(r, 7).Value = "No"
     ws.Cells(r, 9).Value = nota
+    VerMovs.PasoIns r, VerMovs.LeerFila(r)
 End Sub
 
 ' ---------------------------------------------------------------- cambios de categorías
@@ -102,7 +107,14 @@ Private Function AplicarCambio(o As Object) As String
     Dim acc As String, cod As String, r As Long, wc As Worksheet, wsb As Worksheet
     Set wc = ThisWorkbook.Worksheets("Categorias")
     Set wsb = ThisWorkbook.Worksheets("Subcategorias")
-    acc = o("accion"): cod = o("cod")
+    acc = o("accion")
+    If acc = "eliminar_mov" Then AplicarCambio = VerMovs.EliminarDesdeApp(o): Exit Function
+    If acc = "editar_mov" Then
+        Dim etq As String
+        If o("nuevo").Exists("sub") Then etq = Etiqueta(CStr(o("nuevo")("sub")))
+        AplicarCambio = VerMovs.EditarDesdeApp(o, etq): Exit Function
+    End If
+    cod = o("cod")
     Select Case acc
         Case "cat_nueva"
             If FilaCodigo(wc, cod) > 0 Then Exit Function
@@ -151,7 +163,14 @@ Private Function Reclasificar(o As Object) As String
     For Each it In o("movs")
         r = it("fila")
         If Not Coincide(ws, r, it) Then r = BuscarMov(ws, it)
-        If r > 0 Then ws.Cells(r, 4).Value = et Else falta = falta + 1
+        If r > 0 Then
+            Dim antes As Variant
+            antes = VerMovs.LeerFila(r)
+            ws.Cells(r, 4).Value = et
+            VerMovs.PasoMod r, antes, VerMovs.LeerFila(r)
+        Else
+            falta = falta + 1
+        End If
     Next
     If falta > 0 Then Reclasificar = "  · " & falta & " movimientos a reclasificar no se han encontrado" & vbCrLf
 End Function
@@ -265,6 +284,7 @@ Private Sub Mover(base As String, sub_ As String, nombre As String)
     destino = base & "\importados\" & Format(Now, "yyyymmdd") & "_" & nombre
     If Dir(destino) <> "" Then Kill destino
     Name base & "\" & sub_ & "\" & nombre As destino
+    VerMovs.PasoFichero destino, base & "\" & sub_ & "\" & nombre
 End Sub
 
 ' ---------------------------------------------------------------- JSON (UTF-8)
